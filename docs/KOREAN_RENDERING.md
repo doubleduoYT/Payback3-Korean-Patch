@@ -73,3 +73,15 @@ SHA-256 `6213d2e3…a561`) 정적 분석 결과에 기반합니다. 주소는 EL
 - 오프라인 미리보기: `scripts/preview_text.py` — 실제 C 변환 코드를 ctypes로 돌리고 엔진의 글리프 사각형 출력을 흉내 내어 PNG로 그립니다
   (정적 검사이며 실기기 렌더링을 대신하지 않습니다).
 - 실기기: docs/DEVICE_TESTING.md.
+- 전체 번역 정적 검사: `scripts/check_korean.py ORIGINAL.apk BUILT.apk translations/ko-KR.json OUTDIR`
+  — 저장 바이트, 제외 항목, 토큰, 글리프, 영어 호환, 길이/고정 버퍼, 폭·줄바꿈 모델, 미리보기 PNG. 오류가 있으면 종료 코드 1.
+  Draft Release 워크플로가 같은 검사를 돌려 `check-previews.zip`을 첨부합니다.
+
+## 6. 문자열 길이와 버퍼 (정적 분석)
+- `Phrases_data`: 로더(`0x366768`)가 스트림 크기만큼 malloc → 전체 길이 증가는 안전. `Phrases_main` 오프셋 표 크기는 그대로.
+- 문구 getter(`0x3fc988`)를 쓰는 함수 102개를 Ghidra로 조사했습니다(문구 번호가 상수인 경로).
+  - `snprintf` 869곳: 크기 인자가 있어 넘치지 않음(잘림 여부도 확인 — 잘리는 번역 없음).
+  - 크기 제한 없는 복사: `strcpy` → 32 B (#1513 "N", #1514 "R"), `sprintf` → 64 B (#2600 "km", #2601 "mi"),
+    `0x39e508` 서식 → 257 B (#1517, #2196, #3016, 14–19 B). 번역문 모두 버퍼보다 짧음 (`check_korean.py`의 `FIXED_BUFFERS`가 매 빌드 확인).
+  - 줄바꿈 `0x30d414`는 0xFE 버퍼에 한 줄씩 담고, `0x3171c0`의 memcpy는 0x7F 미만으로 제한됨.
+- 한계: 번호가 런타임에 계산되는 경로와 Java(`mPhrases`) 쪽은 이 분석에 포함되지 않습니다 → 실기기 확인 필요.

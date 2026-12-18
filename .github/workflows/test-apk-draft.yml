@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Draft release tag (e.g. v0.2.0-alpha.1-test)"
+        description: "Draft release tag (e.g. v0.2.0-alpha.2-test)"
         required: true
-        default: "v0.2.0-alpha.1-test"
+        default: "v0.2.0-alpha.2-test"
       test_strings:
         description: "Apply translations/test-strings.json (overrides 6 menu phrases; rendering test only)"
         type: boolean
@@ -72,6 +72,11 @@ jobs:
           python -m pb3kpatch verify "$out"
           (cd work/out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           echo "OUT=$out" >> "$GITHUB_ENV"
+      - name: Static Korean check (tokens, glyphs, lengths, English compatibility, previews)
+        run: |
+          python scripts/check_korean.py original/Payback-3-v3.0.3-mod-apkvision.apk \
+            "$OUT" translations/ko-KR.json work/check
+          (cd work/check && zip -q ../out/check-previews.zip check.md check.json *.png)
       - name: Create DRAFT release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,7 +87,7 @@ jobs:
           - Source commit: ${GITHUB_SHA}
           - Input: Payback-3-v3.0.3-mod-apkvision.apk (v0.0.0-input)
           - Korean text layer + Hangul atlas; test strings: ${{ inputs.test_strings }}; haptics: ${{ inputs.haptics }}
-          - Not tested on a device by the build. See docs/DEVICE_TESTING.md for install and logcat steps.
+          - Static check: see check-previews.zip (check.md). Not tested on a device by the build. See docs/DEVICE_TESTING.md for install and logcat steps.
 
           SHA-256:
           \`\`\`
@@ -91,4 +96,4 @@ jobs:
           EOF
           gh release create "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" --draft \
             --target "$GITHUB_SHA" --title "${{ inputs.tag }} (test, draft)" --notes-file notes.md \
-            "$OUT" "$OUT.report.json" work/out/SHA256SUMS.txt
+            "$OUT" "$OUT.report.json" work/out/SHA256SUMS.txt work/out/check-previews.zip

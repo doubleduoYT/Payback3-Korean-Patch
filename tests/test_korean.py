@@ -5,6 +5,7 @@ import json
 import shutil
 import struct
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -174,3 +175,29 @@ def test_korean_target_without_flag_still_refused(tmp_path):
     assert cli.main(["--profile", str(tmp_path / "p.json"), "patch", str(tmp_path / "in.apk"), "-t",
                      str(tmp_path / "ko.json"), "-o", str(tmp_path / "o.apk"),
                      "--key-dir", str(tmp_path / "k")]) == 2
+
+
+@pytest.mark.skipif(not LIB.exists() or shutil.which("cc") is None, reason="needs prebuilt lib and a C compiler")
+def test_check_korean_script(tmp_path):
+    """scripts/check_korean.py on a synthetic build: 0 errors, tokens and glyphs checked."""
+    fe_amct, fe_dat = synthetic_fe()
+    fake_game = LIB.read_bytes()
+    apk = make_apk({korean.FE_AMCT: fe_amct, korean.FE_DAT: fe_dat, cli.LIBPAYBACK: fake_game})
+    (tmp_path / "in.apk").write_bytes(apk)
+    prof = make_profile(apk)
+    prof["libpayback3_sha256"] = hashlib.sha256(fake_game).hexdigest()
+    (tmp_path / "p.json").write_text(json.dumps(prof))
+    run = lambda *a: cli.main([str(x) for x in a])  # noqa: E731
+    assert run("--profile", tmp_path / "p.json", "extract-text", tmp_path / "in.apk", "-o", tmp_path / "ko.json") == 0
+    tf = tr.TranslationFile.load(tmp_path / "ko.json")
+    tf.by_id()[1].target, tf.by_id()[1].status = "옵션 테스트", "translated"
+    tf.save(tmp_path / "ko.json")
+    assert run("--profile", tmp_path / "p.json", "patch", tmp_path / "in.apk", "-t", tmp_path / "ko.json",
+               "--korean", "--hangul-set", "used", "--key-dir", tmp_path / "key", "-o", tmp_path / "a.apk") == 0
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_korean.py"), str(tmp_path / "in.apk"),
+                        str(tmp_path / "a.apk"), str(tmp_path / "ko.json"), str(tmp_path / "chk"), "--no-preview"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    res = json.loads((tmp_path / "chk" / "check.json").read_text())
+    assert res["errors"] == [] and res["storage"]["translated_stored"] == 1
+    assert res["glyphs"]["missing"] == "" and res["tokens"]["mismatch"] == []
