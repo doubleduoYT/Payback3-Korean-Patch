@@ -13,9 +13,9 @@ on:
         required: true
         default: "v0.2.0-alpha.1-test"
       test_strings:
-        description: "Apply translations/test-strings.json (Hangul rendering test)"
+        description: "Apply translations/test-strings.json (overrides 6 menu phrases; rendering test only)"
         type: boolean
-        default: true
+        default: false
       haptics:
         description: "Haptics default"
         type: choice
