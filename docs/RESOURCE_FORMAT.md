@@ -87,16 +87,18 @@ NUL 종료 문자열 풀. 문자열 길이 필드는 없습니다. 오프셋이 
 0   4  magic "TCMA"
 4   4  0
 8   4  payload size (= file size - 20)
-12  1  ? (3 = FE, 5 = 다른 텍스처)
+12  1  픽셀 포맷 (3 = RGBA4444 R4G4B4A4_UNORM_PACK16: FE / 5 = 다른 텍스처, 블록 압축 계열)
 13  1  ?
 14  1  ?
-15  1  ?
+15  1  밉 개수 (FE: 1)
 16  2  width  (FE: 2048)
 18  2  height (FE: 2048)
-20 ...  압축 페이로드 (ASTC 블록 + 자체 엔트로피 코딩 — "NumASTCBlockSizes" 문자열 확인)
+20 ...  LZMA-alone 스트림 (13바이트 헤더 + 데이터). FE: props 0x3B(lc=5, lp=1, pb=1), 해제 후 2048×2048×2 = 8,388,608바이트
 ```
 
-ASTC 블록 압축 + 자체 엔트로피 코딩으로 보이며 아직 디코더를 역공학하지 않았습니다.
+**FE.amct는 RGBA4444 무압축 픽셀을 LZMA로 감싼 것**으로 확인했습니다(이전의 "ASTC" 추정은 오류). 16비트 리틀엔디언 워드에서 R이 상위 니블,
+A가 하위 니블이며 글리프는 흰색(RGB=F) + 알파입니다. liblzma는 lc+lp>4인 props 0x3B를 거부하므로 `tools/pb3kpatch/lzmadec.py`(순수 파이썬 LZMA 디코더)로 풉니다.
+읽기/쓰기는 `tools/pb3kpatch/formats/amct.py`. format 5 텍스처는 분석하지 않았습니다.
 
 ## 3. 기타 에셋 (확인됨)
 

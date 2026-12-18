@@ -17,11 +17,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install cryptography pytest
+      - run: pip install cryptography pillow numpy pytest
       - name: Unit tests
         run: python -m pytest -q
       - name: Reproducibility self-test
         run: python scripts/selftest_apk.py build/selftest
+
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 llvm-18
+      - name: Host unit test of the text layer
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I native/pb3ko/src \
+             native/pb3ko/tests/test_kotext.c native/pb3ko/src/kotext.c -o build-test
+          ./build-test
+      - name: Cross-build libpb3ko.so (arm64) and compare with the committed binary
+        run: |
+          PATH=/usr/lib/llvm-18/bin:$PATH native/pb3ko/build.sh build/libpb3ko.so
+          sha256sum build/libpb3ko.so native/pb3ko/prebuilt/arm64-v8a/libpb3ko.so
+          if ! cmp -s build/libpb3ko.so native/pb3ko/prebuilt/arm64-v8a/libpb3ko.so; then
+            echo "::warning::rebuilt libpb3ko.so differs from the committed prebuilt (toolchain or source change)"
+          fi
 
   translations:
     runs-on: ubuntu-latest

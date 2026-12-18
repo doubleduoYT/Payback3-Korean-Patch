@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.2.0-alpha.1 — 2026-12-18 (미배포, 실기기 미검증)
+
+### 추가
+- **한글 렌더링 레이어 `libpb3ko.so`** (ARM64, NDK 없이 clang/lld로 빌드, 재현 가능)
+  - 텍스트 그리기/폭 계산/부분 폭/그리기 변형 4개 함수 후킹, UTF-8 → 임시 바이트 치환 + 스프라이트 교체 방식
+  - 영어·유럽어(CP1252) 문자열은 원래 함수로 그대로 전달
+  - 후킹 전 3.0.3 프롤로그 검사(불일치 시 아무것도 패치하지 않음), APKVision 코드와 독립
+- 한글 글리프 아틀라스: Noto Sans KR ExtraBold(OFL) 서브셋, FE.amct를 2048×3584 RGBA4444로 확장 (KS X 1001 2,350자 + 번역문 글자)
+- 햅틱: 터치(누를 때), 효과음 번호 기반 사격/피격/충돌 진동, on/off·세기·길이 설정(빌드 옵션 + `pb3ko.ini`), 효과음 번호 기록 모드
+- `pb3kpatch patch --korean` (+ `--test-strings`, `--hangul-set`, `--font`, `--haptics*`, `--keep-work`)
+- AMCT 텍스처 읽기/쓰기, 순수 파이썬 LZMA 디코더(lc=5 props), ELF DT_NEEDED 교체
+- 렌더링 확인용 테스트 문자열 6개(`translations/test-strings.json`, 번역 아님)
+- 오프라인 미리보기 `scripts/preview_text.py`, 문서 KOREAN_RENDERING / DEVICE_TESTING / HAPTICS
+- GitHub Actions: 네이티브 단위 테스트·크로스 빌드, 수동 실행 Draft Release 워크플로(`test-apk-draft.yml`)
+
+### 수정
+- 문서의 FE.amct "ASTC" 표기 오류 → RGBA4444
+
+
 ## v0.1.0-alpha — 2026-12-18 (미배포)
 
 ### 추가

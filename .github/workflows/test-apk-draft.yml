@@ -1,0 +1,94 @@
+# Builds a Korean test APK from the input release and attaches it to a
+# DRAFT release.  Started by hand only (Actions -> "Test APK (draft release)"
+# -> Run workflow).  Draft releases are visible only to people with write
+# access to this private repository; publishing one is a separate, manual
+# step that needs the developer's approval.
+name: Test APK (draft release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Draft release tag (e.g. v0.2.0-alpha.1-test)"
+        required: true
+        default: "v0.2.0-alpha.1-test"
+      test_strings:
+        description: "Apply translations/test-strings.json (Hangul rendering test)"
+        type: boolean
+        default: true
+      haptics:
+        description: "Haptics default"
+        type: choice
+        options: ["on", "off"]
+        default: "on"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography pillow numpy pytest
+      - name: Unit tests
+        run: python -m pytest -q
+      - name: Download input APK (release v0.0.0-input)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p original work/out
+          gh release download v0.0.0-input -R "$GITHUB_REPOSITORY" \
+            -p 'Payback-3-v3.0.3-mod-apkvision.apk' -D original
+          sha256sum original/*.apk
+      - name: Signing key
+        env:
+          P12: ${{ secrets.PB3K_SIGN_P12 }}
+        run: |
+          if [ -n "$P12" ]; then
+            echo "$P12" | base64 -d > "$RUNNER_TEMP/sign.p12"
+            echo "KEYARGS=--p12 $RUNNER_TEMP/sign.p12" >> "$GITHUB_ENV"
+            echo "Using the PB3K_SIGN_P12 secret"
+          else
+            echo "KEYARGS=--key-dir $RUNNER_TEMP/key" >> "$GITHUB_ENV"
+            echo "::warning::No PB3K_SIGN_P12 secret: a throw-away key is generated, so every build has a different signer (uninstall before installing)."
+          fi
+      - name: Build Korean test APK
+        env:
+          PYTHONPATH: tools
+          P12_PASS: ${{ secrets.PB3K_SIGN_P12_PASS }}
+        run: |
+          TS=""
+          if [ "${{ inputs.test_strings }}" = "true" ]; then TS="--test-strings translations/test-strings.json"; fi
+          PASS=""
+          if [ -n "$P12_PASS" ]; then PASS="--p12-pass $P12_PASS"; fi
+          out="work/out/Payback3-KoPatch-${{ inputs.tag }}.apk"
+          python -m pb3kpatch patch original/Payback-3-v3.0.3-mod-apkvision.apk \
+            -t translations/ko-KR.json -o "$out" --korean $TS \
+            --haptics ${{ inputs.haptics }} --report "$out.report.json" $KEYARGS $PASS
+          python -m pb3kpatch verify "$out"
+          (cd work/out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "OUT=$out" >> "$GITHUB_ENV"
+      - name: Create DRAFT release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          **Test build - draft, not for public distribution.**
+
+          - Source commit: ${GITHUB_SHA}
+          - Input: Payback-3-v3.0.3-mod-apkvision.apk (v0.0.0-input)
+          - Korean text layer + Hangul atlas; test strings: ${{ inputs.test_strings }}; haptics: ${{ inputs.haptics }}
+          - Not tested on a device by the build. See docs/DEVICE_TESTING.md for install and logcat steps.
+
+          SHA-256:
+          \`\`\`
+          $(cat work/out/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+          gh release create "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "${{ inputs.tag }} (test, draft)" --notes-file notes.md \
+            "$OUT" "$OUT.report.json" work/out/SHA256SUMS.txt

@@ -1,0 +1,9 @@
+{
+  "_comment": "Rendering test strings only (not translations). Applied with: pb3kpatch patch --korean --test-strings translations/test-strings.json. Remove the option for real builds.",
+  "0": "플레이 테스트",
+  "2": "옵션 테스트",
+  "13": "조작 테스트 ABC",
+  "249": "그래픽 · 한글 렌더링",
+  "1105": "멀티플레이 테스트",
+  "1425": "설정 (한글 테스트 123)"
+}

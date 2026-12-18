@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pb3kpatch"
-version = "0.1.0a0"
+version = "0.2.0a1"
 description = "Unofficial Korean localisation patch tool for Payback 3 (Android)"
 requires-python = ">=3.10"
-dependencies = ["cryptography>=41"]
+dependencies = ["cryptography>=41", "pillow>=10"]
 license = {text = "MIT"}
 authors = [{name = "DoubDu (HGSoft)"}]
 
 [project.optional-dependencies]
-font = ["fonttools>=4.40", "pillow>=10"]
-test = ["pytest>=7"]
+font = ["fonttools>=4.40"]
+test = ["pytest>=7", "numpy>=1.24"]
 
 [project.scripts]
 pb3kpatch = "pb3kpatch.cli:main"

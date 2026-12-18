@@ -15,13 +15,15 @@ import logging
 import sys
 from pathlib import Path
 
-from . import __version__, apkzip, axml, signing, translations as tr
+from . import __version__, apkzip, axml, elfpatch, korean, signing, translations as tr
 from .formats import phrases as ph
 
 log = logging.getLogger("pb3kpatch")
 
 PHRASES_MAIN = "assets/Data/Additional/Phrases_main.dat"
 PHRASES_DATA = "assets/Data/Additional/Phrases_data.dat"
+LIBPAYBACK = "lib/arm64-v8a/libpayback3.so"
+LIBKO = "lib/arm64-v8a/libpb3ko.so"
 DEFAULT_PROFILE = Path(__file__).resolve().parent / "profiles" / "payback3-3.0.3.json"
 
 # Credits lines and single symbols that should not be translated.
@@ -229,30 +231,106 @@ def cmd_progress(a) -> int:
     return 0
 
 
-def apply_translations(t: ph.PhraseTable, tf: tr.TranslationFile, slot: int, codec: str,
-                       pseudo: bool = False) -> dict:
-    """Write translated targets into ``slot`` of the phrase table."""
-    applied, failed = 0, []
+def selected_texts(tf: tr.TranslationFile, pseudo: bool = False,
+                   extra: dict[int, str] | None = None) -> dict[int, str]:
+    """id -> text that goes into the game (translations, then test strings)."""
+    out: dict[int, str] = {}
     for e in tf.entries:
         if pseudo:
-            if e.status == "skip":
-                continue
-            text = "[" + e.source + "]"
+            if e.status != "skip":
+                out[e.id] = "[" + e.source + "]"
         elif e.status in ("translated", "reviewed") and e.target:
-            text = e.target
-        else:
+            out[e.id] = e.target
+    for pid, text in (extra or {}).items():
+        out[int(pid)] = text
+    return out
+
+
+def apply_translations(t: ph.PhraseTable, tf: tr.TranslationFile, slot: int, codec: str,
+                       pseudo: bool = False, extra: dict[int, str] | None = None) -> dict:
+    """Write translated targets into ``slot`` of the phrase table.
+
+    codec "auto": CP1252 where possible, UTF-8 for text that needs the
+    Korean text layer (libpb3ko)."""
+    applied, failed, utf8 = 0, [], 0
+    for pid, text in sorted(selected_texts(tf, pseudo, extra).items()):
+        if not 0 <= pid < t.phrases:
+            failed.append((pid, "phrase id out of range"))
             continue
         try:
-            raw = tr.text_to_bytes(text, codec)
+            if codec == "auto":
+                raw, used = korean.encode_phrase(text)
+                utf8 += used == "utf-8"
+            else:
+                raw = tr.text_to_bytes(text, codec)
         except (UnicodeEncodeError, ValueError) as exc:
-            failed.append((e.id, str(exc)))
+            failed.append((pid, str(exc)))
             continue
-        t.slots[slot][e.id] = raw
+        t.slots[slot][pid] = raw
         if slot == ph.ENGLISH:
             # en-US overrides would otherwise win on US-English devices.
-            t.slots[ph.EN_US][e.id] = None
+            t.slots[ph.EN_US][pid] = None
         applied += 1
-    return {"applied": applied, "failed": failed}
+    return {"applied": applied, "failed": failed, "utf8": utf8}
+
+
+def korean_haptics_config(a) -> korean.HapticsConfig:
+    cfg = korean.HapticsConfig()
+    if a.haptics_config:
+        data = json.loads(Path(a.haptics_config).read_text(encoding="utf-8"))
+        for k, v in data.items():
+            if not hasattr(cfg, k):
+                raise CliError(f"unknown haptics setting {k!r}")
+            setattr(cfg, k, v)
+    if a.haptics is not None:
+        cfg.haptics = a.haptics == "on"
+    if a.touch_haptics is not None:
+        cfg.touch = a.touch_haptics == "on"
+    if a.event_haptics is not None:
+        cfg.events = a.event_haptics == "on"
+    if a.haptic_strength is not None:
+        cfg.strength = a.haptic_strength
+    return cfg
+
+
+def build_korean_files(em: dict, texts: list[str], a, profile: dict) -> tuple[dict[str, bytes], dict]:
+    """Patched FE.amct, libpayback3.so and the new libpb3ko.so."""
+    for name in (korean.FE_AMCT, korean.FE_DAT, LIBPAYBACK):
+        if name not in em:
+            raise CliError(f"{name} missing from the APK")
+    if LIBKO in em:
+        raise CliError("APK already contains libpb3ko.so (already patched?)")
+    libpb = em[LIBPAYBACK].data
+    want = profile.get("libpayback3_sha256")
+    if want and hashlib.sha256(libpb).hexdigest() != want:
+        msg = "libpayback3.so differs from the analysed 3.0.3 build"
+        if not a.allow_unknown:
+            raise CliError(msg + " (the native hooks are address-specific; --allow-unknown to force)")
+        log.warning("%s; libpb3ko verifies every hook site at run time", msg)
+    chars = korean.charset(a.hangul_set, texts)
+    font = Path(a.font) if a.font else korean.DEFAULT_FONT
+    atlas = korean.build_atlas(em[korean.FE_AMCT].data, em[korean.FE_DAT].data, chars, font)
+    lib_path = Path(a.lib) if a.lib else korean.DEFAULT_LIB
+    if not lib_path.is_file():
+        raise CliError(f"{lib_path} not found; build it with native/pb3ko/build.sh")
+    ko_lib = korean.build_lib(lib_path.read_bytes(), atlas.glyph_map, korean_haptics_config(a))
+    new_pb = elfpatch.replace_needed(libpb, "libOpenSLES.so", "libpb3ko.so")
+    used = sorted({c for t in texts for c in t if korean.needs_atlas(c) and ord(c) >= 0x100})
+    no_glyph = [c for c in used if c not in set(atlas.chars)]
+    info = {"atlas": f"{atlas.width}x{atlas.height}", "glyphs": len(atlas.chars),
+            "hangul_set": a.hangul_set, "font": font.name, "chars_without_glyph": "".join(no_glyph),
+            "libpb3ko_sha256": hashlib.sha256(ko_lib).hexdigest(), **atlas.info}
+    if no_glyph:
+        log.warning("characters without glyph (drawn as '?'): %s", "".join(no_glyph))
+    files = {korean.FE_AMCT: atlas.amct, LIBPAYBACK: new_pb, LIBKO: ko_lib}
+    if a.keep_work:
+        wd = Path(a.keep_work)
+        wd.mkdir(parents=True, exist_ok=True)
+        (wd / "FE.amct").write_bytes(atlas.amct)
+        (wd / "glyphmap.bin").write_bytes(atlas.glyph_map)
+        (wd / "libpb3ko.so").write_bytes(ko_lib)
+        (wd / "libpayback3.so").write_bytes(new_pb)
+    return files, info
 
 
 def resolve_key(a) -> signing.SigningKey:
@@ -287,13 +365,23 @@ def cmd_patch(a) -> int:
                 log.error("%s", i)
             raise CliError(f"translation file has {len(errors)} errors; run 'lint'")
     slot = ph.SLOT_BY_LANG[a.slot]
-    result = apply_translations(t, tf, slot, a.codec, a.pseudo)
+    codec = "auto" if a.korean and a.codec == "cp1252" else a.codec
+    extra = {}
+    if a.test_strings:
+        extra = {int(k): v for k, v in json.loads(Path(a.test_strings).read_text(encoding="utf-8")).items()
+                 if not k.startswith("_")}
+    result = apply_translations(t, tf, slot, codec, a.pseudo, extra)
     for pid, msg in result["failed"][:30]:
         log.error("phrase %d cannot be encoded with %s: %s", pid, a.codec, msg)
     if result["failed"] and not a.skip_unencodable:
-        raise CliError(f"{len(result['failed'])} phrases cannot be encoded with {a.codec}. "
-                       "Korean text needs the font/encoding engine patch (see docs/KNOWN_ISSUES.md); "
+        raise CliError(f"{len(result['failed'])} phrases cannot be encoded with {codec}. "
+                       "Korean text needs --korean (font + UTF-8 text layer); "
                        "use --skip-unencodable to build anyway")
+    replaced: dict[str, bytes] = {}
+    ko_info = None
+    if a.korean:
+        replaced, ko_info = build_korean_files(em, list(selected_texts(tf, a.pseudo, extra).values()),
+                                               a, profile)
     new_main, new_data = t.encode()
     # sanity: decode what we are about to write
     check = ph.PhraseTable.decode(new_main, new_data)
@@ -310,7 +398,12 @@ def cmd_patch(a) -> int:
             e = apkzip.Entry.from_bytes(e.name, new_main, compress=e.method == 8)
         elif e.name == PHRASES_DATA:
             e = apkzip.Entry.from_bytes(e.name, new_data, compress=e.method == 8)
+        elif e.name in replaced:
+            e = apkzip.Entry.from_bytes(e.name, replaced[e.name], compress=e.method == 8)
         out_entries.append(e)
+        if e.name == LIBPAYBACK and LIBKO in replaced:
+            out_entries.append(apkzip.Entry.from_bytes(LIBKO, replaced[LIBKO],
+                                                       compress=e.method == 8))
     key = resolve_key(a)
     data = signing.sign_entries(out_entries, key)
     ver = verify_output(data)
@@ -321,14 +414,16 @@ def cmd_patch(a) -> int:
     summary = {
         "input": report, "output": str(out), "output_sha256": hashlib.sha256(data).hexdigest(),
         "output_size": len(data), "input_size": apk.stat().st_size,
-        "size_delta": len(data) - apk.stat().st_size, "slot": a.slot, "codec": a.codec,
+        "size_delta": len(data) - apk.stat().st_size, "slot": a.slot, "codec": codec,
+        "utf8_phrases": result["utf8"], "test_strings": len(extra), "korean": ko_info,
         "pseudo": a.pseudo, "applied": result["applied"], "unencodable": len(result["failed"]),
         "signer_cert_sha256": key.sha256_fingerprint(), "verify": ver,
     }
     if a.report:
         Path(a.report).write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: summary[k] for k in ("output", "output_sha256", "output_size", "size_delta",
-                                               "applied", "unencodable")}, indent=2))
+                                               "applied", "utf8_phrases", "unencodable", "korean")},
+                     indent=2, ensure_ascii=False))
     return 0
 
 
@@ -424,6 +519,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--skip-unencodable", action="store_true")
     s.add_argument("--allow-unknown", action="store_true")
     s.add_argument("--report", help="write a JSON build report")
+    g = s.add_argument_group("Korean text layer (libpb3ko.so + Hangul atlas)")
+    g.add_argument("--korean", action="store_true",
+                   help="add the Hangul atlas and libpb3ko.so; Korean phrases are stored as UTF-8")
+    g.add_argument("--test-strings", help="JSON {phrase id: text} applied on top (rendering tests)")
+    g.add_argument("--hangul-set", default="ksx1001", choices=("ksx1001", "full", "used"),
+                   help="syllables in the atlas besides those used (default: KS X 1001, 2,350)")
+    g.add_argument("--font", help="TTF/OTF for the atlas (default: bundled Noto Sans KR ExtraBold)")
+    g.add_argument("--lib", help="libpb3ko.so to embed (default: native/pb3ko/prebuilt)")
+    g.add_argument("--keep-work", help="directory to keep FE.amct / glyphmap.bin / libs for inspection")
+    h = s.add_argument_group("haptics (needs --korean; settings can also be changed in pb3ko.ini)")
+    h.add_argument("--haptics", choices=("on", "off"))
+    h.add_argument("--touch-haptics", choices=("on", "off"))
+    h.add_argument("--event-haptics", choices=("on", "off"))
+    h.add_argument("--haptic-strength", type=int, metavar="0-100")
+    h.add_argument("--haptics-config", help="JSON with HapticsConfig fields (sample id lists etc.)")
     add_key_args(s)
     s.set_defaults(func=cmd_patch)
 
@@ -450,7 +560,8 @@ def main(argv: list[str] | None = None) -> int:
                         format="%(levelname)s: %(message)s")
     try:
         return args.func(args)
-    except (CliError, apkzip.ApkError, signing.SigningError, ph.PhrasesError) as exc:
+    except (CliError, apkzip.ApkError, signing.SigningError, ph.PhrasesError, korean.KoreanError,
+            korean.AmctError, elfpatch.ElfError) as exc:
         log.error("%s", exc)
         return 2
 

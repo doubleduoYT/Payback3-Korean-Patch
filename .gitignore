@@ -5,6 +5,8 @@
 *.obb
 *.idsig
 *.so
+# our own library, built from native/pb3ko (reproducible: native/pb3ko/build.sh)
+!native/pb3ko/prebuilt/arm64-v8a/libpb3ko.so
 *.dex
 *.amct
 *.dat

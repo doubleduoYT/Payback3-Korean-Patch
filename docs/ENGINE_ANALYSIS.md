@@ -26,7 +26,7 @@
 - 오디오: OpenSL ES. 멀티플레이: Photon (`ExitGames::LoadBalancing` 심볼).
 - 입력/텍스트 입력: Android Game SDK `GameActivity` + `GameTextInput`.
 - 압축: LZMA SDK (`LzmaDec_*`) — 대부분의 `.dat` 에셋이 LZMA-alone.
-- 텍스처: 자체 `AMCT` 컨테이너, ASTC 블록 기반 (`NumASTCBlockSizes`), 디코더는 `FUN_0027ac24` 계열.
+- 텍스처: 자체 `AMCT` 컨테이너(LZMA). UI 아틀라스 FE는 RGBA4444, 그 외 format 5(블록 압축 계열, `NumASTCBlockSizes`). 로더는 `FUN_0027ac24` 계열.
 
 ### 2.1 JNI 인터페이스 (확인됨)
 
@@ -58,7 +58,9 @@
     256개 슬롯 중 213개 사용, 제어 바이트 슬롯은 비어 있음.
   - 이어지는 섹션: `u16 count` + 7바이트 메트릭 레코드 (`u16 index, u16, u16, i8`), 12개.
 - 글리프는 2048×2048 UI 아틀라스(`FE.amct`)에 UI 스프라이트와 함께 배치된 **비트맵 폰트**입니다.
-- 글자 간격 = 글리프 너비 기반(스페이스는 빈 엔트리의 w=7). 줄바꿈은 `0x0A`, 자동 줄바꿈 함수는 미확인.
+- 글자 간격 = 글리프 너비 기반(스페이스는 빈 엔트리의 w=7). 줄바꿈은 `0x0A`, 자동 줄바꿈은 `FUN_0040d414`(공백 기준, KOREAN_RENDERING §1).
+
+> 구현된 한글 렌더링 레이어의 상세 분석·설계는 **docs/KOREAN_RENDERING.md**에 있습니다.
 
 ### 4.1 한국어 출력에 필요한 것 (결론)
 
@@ -77,7 +79,7 @@
 | C. libpayback3.so 직접 바이너리 패치 | 있음 | 높음 | 함수 크기 제약으로 사실상 B와 동일한 작업량 + 원본 바이너리 배포 문제 |
 
 B 방식은 원본 바이너리를 저장소에 넣지 않고 패치 도구가 사용자의 APK에 후킹 라이브러리만 추가하는 구조로 만들 수 있습니다.
-다음 단계는 텍스트 그리기/측정 함수 식별(FE 글리프 배열 `DAT_03096e10`/`DAT_03094938` 참조 함수 추적)입니다.
+→ **B 방식으로 구현했습니다** (v0.2.0-alpha.1, docs/KOREAN_RENDERING.md).
 
 ## 5. APKVision이 추가한 코드 (확인됨)
 

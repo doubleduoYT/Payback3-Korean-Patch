@@ -1,20 +1,21 @@
-# 햅틱(진동) 피드백 추가 가능성 검토
+# 햅틱(진동) 피드백
 
-결론: **가능합니다.** 다만 "언제" 진동시킬지(사격, 피격, 충돌 등)를 알아내려면 게임 이벤트에 접근해야 해서,
-방식에 따라 난이도가 크게 다릅니다.
+상태: **구현(정적 검증) / 실기기 미검증.** `libpb3ko.so`의 선택 모듈입니다. 설정 방법은 docs/DEVICE_TESTING.md §4를 보세요.
 
-## 확인된 사실
+## 구성
+| 종류 | 감지 방법 | 기본값 |
+|---|---|---|
+| 터치 | GameActivity의 JNI 진입점 `onTouchEventNative`(libpayback3 `JNINativeMethod` 표, ELF `0x5c6f68`) 함수 포인터를 감싸 `ACTION_DOWN`/`ACTION_POINTER_DOWN`에서 진동 | 켜짐, 12 ms |
+| 사격·피격·차량 충돌 | 효과음 재생 함수 `PlaySound`(`0x1c9028`, 2D), `_AddSound`(`0x1c9ec0`, 3D)를 후킹해 **효과음 번호 → 종류** 매핑 | 켜짐, 매핑은 비어 있음 |
+| 세기 | `VibrationEffect.createOneShot(ms, amplitude)`; 진폭 제어가 없는 기기는 길이로 세기 표현 | 50 % |
 
-- `AndroidManifest.xml`에 `android.permission.VIBRATE`가 **이미 선언**되어 있습니다. 권한 추가가 필요 없습니다.
-- 대상 기기(Galaxy A07, Android 16)는 `VibrationEffect` / `HapticFeedbackConstants` API를 모두 지원합니다.
-- `libpayback3.so`에 `vibrator` 문자열이 있으나 게임 로직에서 실제로 쓰는지는 확인되지 않았습니다.
+- 진동 호출은 별도 스레드(JavaVM에 데몬으로 attach)에서 하므로 게임·오디오·입력 스레드를 막지 않습니다. 최소 간격(기본 40 ms)으로 과도한 진동을 막습니다.
+- 진동 권한(`android.permission.VIBRATE`)은 원래 매니페스트에 있습니다. 게임 자체에는 진동 코드가 없습니다.
+- 켜기/끄기와 세기: 빌드 옵션(`--haptics on|off`, `--touch-haptics`, `--event-haptics`, `--haptic-strength 0-100`, `--haptics-config JSON`)
+  또는 기기의 `pb3ko.ini`. 게임 내 설정 메뉴에 항목을 추가하는 것은 메뉴 코드 분석이 더 필요해 이번 범위에서 제외했습니다.
 
-## 방법
-
-| 방식 | 할 수 있는 것 | 작업 | 위험 |
-|---|---|---|---|
-| 1. Java(smali) 패치 | 화면 터치, 버튼 누름에 짧은 진동 | `PaybackActivity`에 `dispatchTouchEvent` 재정의 추가 → `performHapticFeedback` 호출 | 낮음~중간. NP Manager 보호(`libstub.so`)가 DEX 변경을 검사하면 실행 실패 가능 — 실기기 확인 필요 |
-| 2. 네이티브 후킹 | 사격·피격·폭발·차량 충돌 등 게임 이벤트별 진동 | 해당 엔진 함수 식별 후 후킹 라이브러리에서 JNI로 Vibrator 호출 | 중간. 한국어 렌더링용 후킹 라이브러리(ENGINE_ANALYSIS §4.1 B안)를 만들면 같은 구조에 얹을 수 있음 |
-
-권장 순서: 한국어 패치용 후킹 라이브러리를 먼저 만들고, 같은 라이브러리에 햅틱 모듈을 옵션으로 추가하는 방식이 가장 효율적입니다.
-멀티플레이 판정이나 안티치트에 영향을 주는 함수는 후킹 대상에서 제외합니다(진동은 읽기 전용 이벤트 감지만 필요).
+## 한계 (정직하게)
+- 효과음 데이터(SoundData.dat)가 이 APK에 없어 **효과음 번호의 의미를 정적으로 알 수 없습니다.** 그래서 사격/피격/충돌 매핑의 기본값이 비어 있으며,
+  `log_sounds=1`로 기기에서 번호를 찾아야 이벤트 진동이 동작합니다(DEVICE_TESTING §4).
+- 3D 효과음은 다른 캐릭터의 총소리도 포함하므로 `min_vol3d`로 작은(먼) 소리를 거릅니다. 플레이어 본인 사격만 고르려면 무기 발사 함수 분석이 더 필요합니다.
+- 멀티플레이 판정·안티치트와 관련된 함수는 후킹하지 않습니다(읽기 전용 감지).

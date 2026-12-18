@@ -15,5 +15,10 @@
       "sha256": "08fbb6faca2d6a76e1dab21bbf99500e794ebcad0d56fe0c222769683cec4405",
       "size": 258701143
     }
-  ]
+  ],
+  "libpayback3_sha256": "6213d2e3ecbb25ae85b7ee95e39fc5f2fa7771be59a67ff1b222f6701e78a561",
+  "fe_sha256": {
+    "FE.amct": "41de7946bbceb2a6fcda7a4c2cf14a573ebd0851709c2922d5168d4eb06190b6",
+    "FE.dat": "0523d48669a3ae90b81fc7d645d3027e6181b390ff1573ee6082eb7ab9290dba"
+  }
 }
