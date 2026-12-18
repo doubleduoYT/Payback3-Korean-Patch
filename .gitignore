@@ -1,5 +1,26 @@
+# Original game files and build outputs: never commit
 *.apk
 *.xapk
+*.apks
 *.obb
-work/
+*.idsig
+*.so
+*.dex
+*.amct
+*.dat
 original/
+work/
+build/
+dist/
+out/
+# signing keys
+*.pem
+*.p12
+*.jks
+*.keystore
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/

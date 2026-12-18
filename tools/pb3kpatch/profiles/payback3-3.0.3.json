@@ -1,0 +1,19 @@
+{
+  "game": "Payback 3",
+  "package": "net.apex_designs.pb3",
+  "versionName": "3.0.3",
+  "versionCode": 20,
+  "abi": "arm64-v8a",
+  "phrase_count": 3050,
+  "phrases_sha256": {
+    "main": "e72e9219eede88664978da350a076e1e551aebdfbbcccea873dd1f7036bb743a",
+    "data": "5bc8d4053d0483922e935927404044f193e7896ed42033fa1df0dda41fddc339"
+  },
+  "known_apks": [
+    {
+      "name": "Payback-3-v3.0.3-mod-apkvision.apk (third-party modified, analysed 2026-12-18)",
+      "sha256": "08fbb6faca2d6a76e1dab21bbf99500e794ebcad0d56fe0c222769683cec4405",
+      "size": 258701143
+    }
+  ]
+}

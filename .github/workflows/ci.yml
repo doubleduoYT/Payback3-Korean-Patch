@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install cryptography pytest
+      - name: Unit tests
+        run: python -m pytest -q
+      - name: Reproducibility self-test
+        run: python scripts/selftest_apk.py build/selftest
+
+  translations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Lint translation data
+        env:
+          PYTHONPATH: tools
+        run: python -m pb3kpatch lint translations/ko-KR.json
+      - name: Progress report is up to date
+        env:
+          PYTHONPATH: tools
+        run: python -m pb3kpatch progress translations/ko-KR.json --check
+
+  apksig:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: pip install cryptography
+      - name: Build synthetic patched APK
+        run: python scripts/selftest_apk.py build/selftest
+      - name: Verify signature with Google apksig
+        run: |
+          curl -sSfL -o build/apksig.jar https://repo1.maven.org/maven2/com/android/tools/build/apksig/2.3.0/apksig-2.3.0.jar
+          javac -cp build/apksig.jar -d build scripts/ApksigVerify.java
+          java --add-exports java.base/sun.security.pkcs=ALL-UNNAMED \
+               --add-exports java.base/sun.security.x509=ALL-UNNAMED \
+               --add-exports java.base/sun.security.util=ALL-UNNAMED \
+               -cp build/apksig.jar:build ApksigVerify build/selftest/a.apk 18
