@@ -1,6 +1,7 @@
 # Builds a Korean test APK from the input release and attaches it to a
-# DRAFT release.  Started by hand only (Actions -> "Test APK (draft release)"
-# -> Run workflow).  Draft releases are visible only to people with write
+# DRAFT release.  Started by hand (Actions -> "Test APK (draft release)"
+# -> Run workflow, once this file is on the default branch) or by pushing a
+# change to .github/draft-request.json on a claude/* branch.  Draft releases are visible only to people with write
 # access to this private repository; publishing one is a separate, manual
 # step that needs the developer's approval.
 name: Test APK (draft release)
@@ -21,6 +22,9 @@ on:
         type: choice
         options: ["on", "off"]
         default: "on"
+  push:
+    branches: ["claude/**"]
+    paths: [".github/draft-request.json"]
 
 permissions:
   contents: write
@@ -33,6 +37,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Resolve inputs
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            f=.github/draft-request.json
+            echo "TAG=$(jq -r .tag $f)" >> "$GITHUB_ENV"
+            echo "TEST_STRINGS=$(jq -r '.test_strings // false' $f)" >> "$GITHUB_ENV"
+            echo "HAPTICS=$(jq -r '.haptics // "on"' $f)" >> "$GITHUB_ENV"
+          else
+            echo "TAG=${{ inputs.tag }}" >> "$GITHUB_ENV"
+            echo "TEST_STRINGS=${{ inputs.test_strings }}" >> "$GITHUB_ENV"
+            echo "HAPTICS=${{ inputs.haptics }}" >> "$GITHUB_ENV"
+          fi
+          grep -Eq '^v[0-9A-Za-z.\-]+$' <<< "$(grep ^TAG= $GITHUB_ENV | cut -d= -f2)" || { echo "bad tag"; exit 1; }
+          if gh release view "$(grep ^TAG= $GITHUB_ENV | cut -d= -f2)" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::release tag already exists"; exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pip install cryptography pillow numpy pytest
       - name: Unit tests
         run: python -m pytest -q
@@ -62,13 +84,13 @@ jobs:
           P12_PASS: ${{ secrets.PB3K_SIGN_P12_PASS }}
         run: |
           TS=""
-          if [ "${{ inputs.test_strings }}" = "true" ]; then TS="--test-strings translations/test-strings.json"; fi
+          if [ "$TEST_STRINGS" = "true" ]; then TS="--test-strings translations/test-strings.json"; fi
           PASS=""
           if [ -n "$P12_PASS" ]; then PASS="--p12-pass $P12_PASS"; fi
-          out="work/out/Payback3-KoPatch-${{ inputs.tag }}.apk"
+          out="work/out/Payback3-KoPatch-$TAG.apk"
           python -m pb3kpatch patch original/Payback-3-v3.0.3-mod-apkvision.apk \
             -t translations/ko-KR.json -o "$out" --korean $TS \
-            --haptics ${{ inputs.haptics }} --report "$out.report.json" $KEYARGS $PASS
+            --haptics $HAPTICS --report "$out.report.json" $KEYARGS $PASS
           python -m pb3kpatch verify "$out"
           (cd work/out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           echo "OUT=$out" >> "$GITHUB_ENV"
@@ -86,7 +108,7 @@ jobs:
 
           - Source commit: ${GITHUB_SHA}
           - Input: Payback-3-v3.0.3-mod-apkvision.apk (v0.0.0-input)
-          - Korean text layer + Hangul atlas; test strings: ${{ inputs.test_strings }}; haptics: ${{ inputs.haptics }}
+          - Korean text layer + Hangul atlas; test strings: $TEST_STRINGS; haptics: $HAPTICS
           - Static check: see check-previews.zip (check.md). Not tested on a device by the build. See docs/DEVICE_TESTING.md for install and logcat steps.
 
           SHA-256:
@@ -94,6 +116,6 @@ jobs:
           $(cat work/out/SHA256SUMS.txt)
           \`\`\`
           EOF
-          gh release create "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" --draft \
-            --target "$GITHUB_SHA" --title "${{ inputs.tag }} (test, draft)" --notes-file notes.md \
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "$TAG (test, draft)" --notes-file notes.md \
             "$OUT" "$OUT.report.json" work/out/SHA256SUMS.txt work/out/check-previews.zip
