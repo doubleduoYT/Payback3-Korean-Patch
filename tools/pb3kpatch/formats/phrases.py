@@ -38,8 +38,22 @@ def lzma_alone_decompress(blob: bytes) -> bytes:
     if len(blob) < 13 or blob[0] != 0x5D:
         raise PhrasesError("not an LZMA-alone stream with the expected properties")
     size, = struct.unpack_from("<Q", blob, 5)
-    data = lzma.decompress(blob, format=lzma.FORMAT_ALONE)
-    if size != 0xFFFFFFFFFFFFFFFF and len(data) != size:
+    if size == 0xFFFFFFFFFFFFFFFF:
+        return lzma.decompress(blob, format=lzma.FORMAT_ALONE)
+    # Decode like the engine does (LzmaDecode with LZMA_FINISH_ANY): stop after
+    # `size` bytes and ignore an optional end marker.  A raw decoder is used
+    # because some liblzma builds reject "known size + end marker" in .lzma files.
+    props = blob[0]
+    lc, rem = props % 9, props // 9
+    lp, pb = rem % 5, rem // 5
+    dict_size, = struct.unpack_from("<I", blob, 1)
+    dec = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[
+        {"id": lzma.FILTER_LZMA1, "dict_size": max(dict_size, 4096), "lc": lc, "lp": lp, "pb": pb}])
+    try:
+        data = dec.decompress(blob[13:], max_length=size)
+    except lzma.LZMAError as exc:
+        raise PhrasesError(f"corrupt LZMA stream: {exc}") from exc
+    if len(data) != size:
         raise PhrasesError(f"LZMA size mismatch: header {size}, got {len(data)}")
     return data
 
