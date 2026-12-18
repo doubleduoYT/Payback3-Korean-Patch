@@ -17,6 +17,18 @@ adb uninstall net.apex_designs.pb3
 adb install -r Payback3-KoPatch-<버전>.apk
 ```
 
+### "앱이 설치되지 않음"이 뜰 때
+휴대폰 설치 화면은 원인을 알려 주지 않습니다. 가장 흔한 원인은 **같은 패키지(`net.apex_designs.pb3`)가 다른 서명으로 이미 설치된 경우**입니다
+(Play 스토어판, APKVision판, 이전 테스트 빌드 — CI 빌드는 키가 매번 달라 이전 테스트판과도 충돌).
+1. 설정 → 애플리케이션 → Payback 3 → **삭제**(보관 앱이 있으면 그것도 삭제), 그 뒤 다시 설치.
+   `adb shell pm list packages | grep pb3`로 남아 있는지 확인할 수 있습니다(다른 사용자/보안 폴더 포함 시 `adb uninstall --user all …` 또는 해당 공간에서도 삭제).
+2. 내려받은 파일의 SHA-256이 릴리스 값과 같은지 확인(받다가 잘린 파일도 같은 메시지가 뜹니다).
+3. 갤럭시 **자동 차단(Auto Blocker)**, Play 프로텍트가 켜져 있으면 끄거나 "무시하고 설치"를 선택.
+4. 그래도 안 되면 PC에서 `adb install -r Payback3-KoPatch-<버전>.apk`를 실행해 `INSTALL_FAILED_…` 코드를 알려 주세요.
+   - `INSTALL_FAILED_UPDATE_INCOMPATIBLE` → 1번(기존 앱 삭제)
+   - `INSTALL_PARSE_FAILED_NO_CERTIFICATES` / `…INCONSISTENT_CERTIFICATES` → 파일 손상 또는 서명 문제(SHA-256 확인 후 알려 주세요)
+   - `INSTALL_FAILED_NO_MATCHING_ABIS` → ARM64 기기가 아님
+
 ## 3. 로그 수집
 게임을 켜기 **전에** 로그를 비우고, 실행 후 메인 메뉴 → 옵션(설정) 화면까지 이동한 뒤 저장합니다.
 
@@ -33,7 +45,7 @@ adb shell pidof net.apex_designs.pb3        # 실행 중이면 PID가 나옴
 정상이라면 `pb3ko.log`에 다음과 비슷한 줄이 있습니다.
 ```
 I pb3ko: text layer on: 2437 glyphs, atlas 2048x3584
-I pb3ko: pb3ko 0.2.0a1 ready (text=1 haptics=1 touch=1 events=1 strength=50)
+I pb3ko: pb3ko 0.2.0a2 ready (text=1 haptics=1 touch=1 events=1 strength=50)
 I pb3ko: haptics ready (amplitude control: 1)
 ```
 
