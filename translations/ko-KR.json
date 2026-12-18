@@ -1531,9 +1531,9 @@
   {
    "id": 851,
    "source": "#Coding",
-   "target": "",
+   "target": "#프로그래밍",
    "context": "credits_or_symbol",
-   "status": "skip"
+   "status": "translated"
   },
   {
    "id": 852,
@@ -1552,9 +1552,9 @@
   {
    "id": 854,
    "source": "#Graphics",
-   "target": "",
+   "target": "#그래픽",
    "context": "credits_or_symbol",
-   "status": "skip"
+   "status": "translated"
   },
   {
    "id": 855,
@@ -1601,9 +1601,9 @@
   {
    "id": 861,
    "source": "#Sound",
-   "target": "",
+   "target": "#사운드",
    "context": "credits_or_symbol",
-   "status": "skip"
+   "status": "translated"
   },
   {
    "id": 862,
@@ -1629,9 +1629,9 @@
   {
    "id": 865,
    "source": "#Music",
-   "target": "",
+   "target": "#음악",
    "context": "credits_or_symbol",
-   "status": "skip"
+   "status": "translated"
   },
   {
    "id": 866,
@@ -3426,7 +3426,7 @@
   {
    "id": 1310,
    "source": "A race between two different classes of vehicle. Each racer is placed only against their own class.",
-   "target": "서로 다른 두 차량 유형이 경쟁합니다. 순위는 같은 유형끼리만 비교합니다.",
+   "target": "서로 다른 두 등급의 차량이 경쟁합니다. 순위는 같은 등급끼리만 비교합니다.",
    "context": "",
    "status": "translated"
   },
@@ -4093,7 +4093,7 @@
   {
    "id": 1452,
    "source": "Insane",
-   "target": "광기",
+   "target": "초극한",
    "context": "",
    "status": "translated"
   },
@@ -4366,7 +4366,7 @@
   {
    "id": 1501,
    "source": "Caps",
-   "target": "모자",
+   "target": "탈취 목표",
    "context": "",
    "status": "translated"
   },
@@ -5278,14 +5278,14 @@
   {
    "id": 1756,
    "source": "Steal an aircraft from a military airbase",
-   "target": "군용 공군기지에서 항공기 훔치기",
+   "target": "공군기지에서 항공기 훔치기",
    "context": "",
    "status": "translated"
   },
   {
    "id": 1757,
    "source": "Stole an aircraft from a military airbase",
-   "target": "군용 공군기지에서 항공기 훔침",
+   "target": "공군기지에서 항공기 훔침",
    "context": "",
    "status": "translated"
   },
@@ -8173,7 +8173,7 @@
   {
    "id": 2258,
    "source": "Prison",
-   "target": "감옥",
+   "target": "죄수복",
    "context": "",
    "status": "translated"
   },
@@ -9550,7 +9550,7 @@
   {
    "id": 2457,
    "source": "Sir Doner",
-   "target": "경 도너",
+   "target": "도너 경",
    "context": "",
    "status": "translated"
   },

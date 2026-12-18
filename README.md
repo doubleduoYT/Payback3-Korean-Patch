@@ -56,7 +56,7 @@ python -m pb3kpatch info Payback3.apk
 
 ### 3. 번역 파일 (번역자용)
 
-번역 파일은 이미 `translations/ko-KR.json` / `translations/ko-KR.csv`에 있습니다 (1,889 문구, 그중 67개는 크레딧/기호라 `skip`).
+번역 파일은 이미 `translations/ko-KR.json` / `translations/ko-KR.csv`에 있습니다 (1,889 문구, 그중 63개는 크레딧 이름·기호라 `skip`).
 다른 APK에서 원문을 다시 뽑으려면:
 
 ```bash
