@@ -75,6 +75,10 @@ jobs:
             echo "KEYARGS=--p12 $RUNNER_TEMP/sign.p12" >> "$GITHUB_ENV"
             echo "Using the PB3K_SIGN_P12 secret"
           else
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "::error::PB3K_SIGN_P12 secret missing: refusing to sign with a throw-away key (updates would not install)."
+              exit 1
+            fi
             echo "KEYARGS=--key-dir $RUNNER_TEMP/key" >> "$GITHUB_ENV"
             echo "::warning::No PB3K_SIGN_P12 secret: a throw-away key is generated, so every build has a different signer (uninstall before installing)."
           fi
