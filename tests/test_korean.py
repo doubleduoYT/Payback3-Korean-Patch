@@ -62,6 +62,13 @@ def test_haptics_config_pack():
     assert cats[3] == 1 and cats[7] == 1 and cats[9] == 3 and cats[0] == 0
     with pytest.raises(korean.KoreanError):
         korean.HapticsConfig(samples={"jump": [1]}).pack()
+    # touch mode: buttons only by default, "all" = every touch, "off"
+    assert b[10] == 1
+    assert korean.HapticsConfig(touch="all").pack()[10] == 2
+    assert korean.HapticsConfig(touch="off").pack()[10] == 0
+    assert korean.HapticsConfig(touch=False).pack()[10] == 0
+    with pytest.raises(korean.KoreanError):
+        korean.HapticsConfig(touch="sometimes").pack()
 
 
 def test_atlas_and_glyph_map():

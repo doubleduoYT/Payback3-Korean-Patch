@@ -285,7 +285,7 @@ def korean_haptics_config(a) -> korean.HapticsConfig:
     if a.haptics is not None:
         cfg.haptics = a.haptics == "on"
     if a.touch_haptics is not None:
-        cfg.touch = a.touch_haptics == "on"
+        cfg.touch = {"on": "buttons", "off": "off"}.get(a.touch_haptics, a.touch_haptics)
     if a.event_haptics is not None:
         cfg.events = a.event_haptics == "on"
     if a.haptic_strength is not None:
@@ -530,7 +530,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--keep-work", help="directory to keep FE.amct / glyphmap.bin / libs for inspection")
     h = s.add_argument_group("haptics (needs --korean; settings can also be changed in pb3ko.ini)")
     h.add_argument("--haptics", choices=("on", "off"))
-    h.add_argument("--touch-haptics", choices=("on", "off"))
+    h.add_argument("--touch-haptics", choices=("on", "off", "buttons", "all"),
+                   help="buttons/on: vibrate on menu buttons only (default); all: every touch")
     h.add_argument("--event-haptics", choices=("on", "off"))
     h.add_argument("--haptic-strength", type=int, metavar="0-100")
     h.add_argument("--haptics-config", help="JSON with HapticsConfig fields (sample id lists etc.)")

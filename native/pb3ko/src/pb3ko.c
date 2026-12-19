@@ -29,6 +29,12 @@
 #define PB3_TOUCH_NAME 0x5c6f68u   /* JNINativeMethod {name, sig, fn} */
 #define PB3_TOUCH_NAME_VAL 0x616f3u /* "onTouchEventNative" */
 #define PB3_TOUCH_FN_VAL 0x56f22cu
+/* Menu/UI buttons play 2D sample 0x20 when pressed (92 call sites, all button handlers).
+ * The in-game HUD icons (exit vehicle, weapon selector, ...) use it too; their code lies in
+ * 0x208a0c..0x20f6c8 and counts as controls, so it is left out. */
+#define PB3_UI_CLICK 0x20u
+#define PB3_HUD_LO 0x208a0cu
+#define PB3_HUD_HI 0x20f6c8u
 
 /* ---- blobs patched by pb3kpatch ----------------------------------------- */
 #define GLYPH_CAPACITY 12000
@@ -194,8 +200,11 @@ static void hk_draw2(float a, float b, float c, float d, unsigned font, const ui
 
 static int hk_playsound(unsigned s, int vol)
 {
+    uintptr_t ra = (uintptr_t)__builtin_return_address(0) - g_base;
     if (g_cfg.log_sounds)
-        LOGI("sound2d sample=%u vol=%d", s, vol);
+        LOGI("sound2d sample=%u vol=%d from=0x%lx", s, vol, (unsigned long)ra);
+    if (s == PB3_UI_CLICK && g_cfg.touch == TOUCH_BUTTONS && !(ra >= PB3_HUD_LO && ra < PB3_HUD_HI))
+        haptics_touch();
     if (s < KO_NUM_SAMPLES && g_cfg.sample_cat[s])
         haptics_event(g_cfg.sample_cat[s], 1.0f);
     return o_playsound(s, vol);
@@ -220,9 +229,9 @@ static uint8_t hk_touch(void *env, void *thiz, int64_t handle, void *ev, int32_t
                         int64_t etime, int64_t dtime, int32_t fl, int32_t meta, int32_t abtn,
                         int32_t bstate, int32_t cls, int32_t edge, float px, float py)
 {
-    haptics_set_env(env);
+    haptics_set_env(env); /* JavaVM for the vibration thread */
     int a = action & 0xFF;
-    if (a == 0 /* ACTION_DOWN */ || a == 5 /* ACTION_POINTER_DOWN */)
+    if (g_cfg.touch == TOUCH_ALL && (a == 0 /* ACTION_DOWN */ || a == 5 /* ACTION_POINTER_DOWN */))
         haptics_touch();
     return o_touch(env, thiz, handle, ev, pointers, history, device, source, action, etime, dtime,
                    fl, meta, abtn, bstate, cls, edge, px, py);
@@ -375,13 +384,14 @@ __attribute__((constructor)) static void pb3ko_init(void)
     }
 
     if (g_cfg.haptics) {
-        if (g_cfg.events || g_cfg.log_sounds) {
+        if (g_cfg.events || g_cfg.log_sounds || g_cfg.touch == TOUCH_BUTTONS) {
             if (install(HK_PLAYSOUND, (void *)hk_playsound, &g_cont_playsound) == 0 &&
                 install(HK_ADDSOUND, (void *)hk_addsound, &g_cont_addsound) == 0)
-                LOGI("sound hooks on (events=%d log=%d)", g_cfg.events, g_cfg.log_sounds);
+                LOGI("sound hooks on (events=%d log=%d buttons=%d)", g_cfg.events, g_cfg.log_sounds,
+                     g_cfg.touch == TOUCH_BUTTONS);
         }
-        if (g_cfg.touch)
-            install_touch();
+        if (g_cfg.touch || g_cfg.events)
+            install_touch(); /* also hands the JavaVM to the vibration thread */
         haptics_start(&g_cfg);
     }
     LOGI("pb3ko %s ready (text=%d haptics=%d touch=%d events=%d strength=%d)", PB3KO_VERSION,

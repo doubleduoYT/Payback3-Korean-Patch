@@ -89,7 +89,7 @@ static void apply_kv(ko_config *c, const char *k, int klen, const char *v, int v
         return;
     if (str_eq(k, klen, "text")) c->text = x != 0;
     else if (str_eq(k, klen, "haptics")) c->haptics = x != 0;
-    else if (str_eq(k, klen, "touch")) c->touch = x != 0;
+    else if (str_eq(k, klen, "touch")) c->touch = (uint8_t)(x < 0 ? 0 : x > TOUCH_ALL ? TOUCH_ALL : x);
     else if (str_eq(k, klen, "events")) c->events = x != 0;
     else if (str_eq(k, klen, "strength")) c->strength = (uint8_t)(x > 100 ? 100 : x);
     else if (str_eq(k, klen, "log_sounds")) c->log_sounds = x != 0;

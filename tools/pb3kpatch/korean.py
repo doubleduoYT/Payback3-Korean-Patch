@@ -191,11 +191,13 @@ def build_atlas(fe_amct: bytes, fe_dat: bytes, chars: list[str], font_path: Path
 
 
 # ---------------------------------------------------------------- settings
+TOUCH_MODES = {"off": 0, "buttons": 1, "all": 2, 0: 0, 1: 1, 2: 2}
+
 @dataclass
 class HapticsConfig:
     text: bool = True
     haptics: bool = True
-    touch: bool = True
+    touch: object = "buttons"   # "off" | "buttons" (UI buttons only) | "all" (every touch)
     events: bool = True
     strength: int = 50
     log_sounds: bool = False
@@ -218,8 +220,11 @@ class HapticsConfig:
                     raise KoreanError(f"sample id {i} out of range")
                 cats[int(i)] = CAT_NAMES[name]
         st = max(0, min(100, int(self.strength)))
+        touch = TOUCH_MODES.get(self.touch, None) if not isinstance(self.touch, bool) else int(self.touch)
+        if touch is None:
+            raise KoreanError("touch must be off, buttons or all")
         return struct.pack("<8s8B5HH4x128s", CFG_MAGIC, int(self.text), int(self.haptics),
-                           int(self.touch), int(self.events), st, int(self.log_sounds),
+                           touch, int(self.events), st, int(self.log_sounds),
                            max(0, min(100, int(self.min_vol3d))), 0,
                            self.touch_ms, self.shoot_ms, self.hit_ms, self.crash_ms, self.ui_ms,
                            self.min_interval_ms, bytes(cats))

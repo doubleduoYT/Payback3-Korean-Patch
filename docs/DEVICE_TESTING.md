@@ -45,7 +45,7 @@ adb shell pidof net.apex_designs.pb3        # 실행 중이면 PID가 나옴
 정상이라면 `pb3ko.log`에 다음과 비슷한 줄이 있습니다.
 ```
 I pb3ko: text layer on: 2437 glyphs, atlas 2048x3584
-I pb3ko: pb3ko 0.2.0a2 ready (text=1 haptics=1 touch=1 events=1 strength=50)
+I pb3ko: pb3ko 0.2.0a3 ready (text=1 haptics=1 touch=1 events=1 strength=50)
 I pb3ko: haptics ready (amplitude control: 1)
 ```
 
@@ -68,7 +68,7 @@ I pb3ko: haptics ready (amplitude control: 1)
 ```ini
 # /storage/emulated/0/Android/data/net.apex_designs.pb3/files/pb3ko.ini
 haptics=1        # 전체 on/off
-touch=1          # 화면 터치(누를 때) 진동
+touch=1          # 0=끔, 1=메뉴·UI 버튼만(기본, 조작 버튼 제외), 2=모든 터치
 events=1         # 게임 이벤트(사격/피격/충돌) 진동
 strength=60      # 0~100
 touch_ms=12
